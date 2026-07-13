@@ -1,0 +1,15 @@
+node_modules
+npm-debug.log
+.git
+.github
+.claude
+CLAUDE.md
+SPEC*.md
+IDEAS.md
+backup-*
+website
+web/dist
+publish
+*.log
+.DS_Store
+test
