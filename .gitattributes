@@ -1,0 +1,3 @@
+# Files under docker/ end up inside Linux images (shell scripts run by /bin/sh,
+# nginx configs) — CRLF from a Windows checkout would break them. Force LF.
+docker/** text eol=lf

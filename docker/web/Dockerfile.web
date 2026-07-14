@@ -1,0 +1,44 @@
+# Rabbithole WEB — the static browser app (rabbithole.ing style): marketing
+# site at /, the BYO-key canvas app at /app. Pure static output served by
+# nginx; all state lives in the visitor's browser (IndexedDB).
+#
+# Build from the REPO ROOT (BuildKit required — the sibling
+# Dockerfile.web.dockerignore must apply):
+#   docker build -f docker/web/Dockerfile.web -t rabbithole-web .
+#   docker build -f docker/web/Dockerfile.web --build-arg RABBITHOLE_PROXY_URL=https://proxy.example.com -t rabbithole-web .
+#
+# RABBITHOLE_PROXY_URL (optional) bakes the fetch-proxy origin into the app CSP
+# and pre-fills the Settings field (see workers/fetch-proxy). Leave unset to
+# ship without a fetch proxy — URL ingestion of CORS-blocking sources is then
+# unavailable until the user sets a proxy in Settings.
+
+FROM node:20-slim AS build
+WORKDIR /app
+# playwright is a devDependency whose postinstall would download browsers.
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+ARG RABBITHOLE_PROXY_URL=
+ENV RABBITHOLE_PROXY_URL=${RABBITHOLE_PROXY_URL}
+# build-publish.mjs: builds dist/ + web/dist (esbuild), npm ci + next build in
+# website/, assembles everything into publish/ (site at /, app at /app).
+RUN node scripts/build-publish.mjs
+
+FROM nginxinc/nginx-unprivileged:1.27-alpine
+# Static payload
+COPY --from=build /app/publish /usr/share/nginx/html
+# Server config + optional same-origin gateway proxy (see GATEWAY_UPSTREAM)
+COPY docker/web/default.conf /etc/nginx/conf.d/default.conf
+COPY docker/web/15-gateway-location.sh /docker-entrypoint.d/15-gateway-location.sh
+
+# GATEWAY_UPSTREAM (optional, e.g. http://api:4444): when set, nginx proxies
+# /v1/* to that host so the canvas app can use an agent gateway on the SAME
+# origin — required because the app's CSP connect-src only allows 'self',
+# known providers, and localhost. In the app Settings set the provider
+# base_url to "https://<this-host>/v1" (Custom preset).
+ENV GATEWAY_UPSTREAM=
+
+# nginx-unprivileged listens on 8080 as uid 101
+EXPOSE 8080

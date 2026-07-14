@@ -1,0 +1,44 @@
+# Rabbithole static web app (rabbithole.ing style): site at /, canvas app at /app.
+#
+#   docker compose -f docker/web/docker-compose.web.yml up -d --build   (from repo root)
+#   open http://localhost:8090/app
+#
+# Stateless — every visitor's holes and API keys live in their own browser
+# (IndexedDB). Scale replicas freely; no volumes needed.
+#
+# Agent gateway (optional): set GATEWAY_UPSTREAM to the claude-code-chat API
+# and nginx will proxy /v1/* to it on the SAME origin, which keeps the app's
+# CSP (connect-src 'self') happy. In the app Settings pick the Custom preset
+# and set base_url to https://<this-host>/v1.
+
+services:
+  rabbithole-web:
+    build:
+      # Build context must stay the REPO ROOT (sources live there); this file
+      # sits in docker/web/, hence the relative hop up.
+      context: ../..
+      dockerfile: docker/web/Dockerfile.web
+      args:
+        # Optional: fetch-proxy origin baked into the app CSP + Settings default
+        # (see workers/fetch-proxy). Leave empty to ship without one.
+        RABBITHOLE_PROXY_URL: ${RABBITHOLE_PROXY_URL:-}
+    image: rabbithole-web:latest
+    ports:
+      - "8090:8080"
+    environment:
+      # e.g. http://api:4444 when the claude-code-chat stack runs on the same
+      # docker network (see `networks:` below); empty disables the /v1 proxy.
+      GATEWAY_UPSTREAM: ${GATEWAY_UPSTREAM:-}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+# To reach the claude-code-chat API by service name, join its compose network:
+#
+#   networks:
+#     default:
+#       external: true
+#       name: <claude-code-chat network name, e.g. docker_default>
